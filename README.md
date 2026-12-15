@@ -137,19 +137,32 @@ Running agents behind an AI gateway? There are setup guides for [LiteLLM, Portke
 
 ## Tools
 
-Your assistant picks the right tool for the question.
+The server has 16 tools. Your assistant picks the right one for the question.
 
 | Tool | What it does |
 |------|--------------|
-| [`search`](https://docs.consensus.app/mcp-tools/search) | Find ranked, peer-reviewed papers for a query in one call. Works without an account. |
+| [`search`](https://docs.consensus.app/mcp-tools/search) | Find ranked papers for a query in one call. Works without an account. |
 | [`create_thread`](https://docs.consensus.app/mcp-tools/create-thread) | Hand a research question to the Consensus research agent. |
 | [`get_thread`](https://docs.consensus.app/mcp-tools/get-thread) | Poll a Thread and read the agent's cited answer. |
 | [`add_to_thread`](https://docs.consensus.app/mcp-tools/add-to-thread) | Ask a follow-up in an existing Thread. |
 | [`find_threads`](https://docs.consensus.app/mcp-tools/find-threads) | List your Threads and find an earlier one. |
+| [`get_full_text`](https://docs.consensus.app/mcp-tools/get-full-text) | Read the complete text of open-access papers. Paid plans. |
+| [`get_citations`](https://docs.consensus.app/mcp-tools/get-citations) | Find the papers that cite up to 20 seed papers. Paid plans. |
+| [`get_references`](https://docs.consensus.app/mcp-tools/get-references) | Find the papers that up to 20 seed papers cite. Paid plans. |
+| [`list_collections`](https://docs.consensus.app/mcp-tools/list-collections) | List your Library collections and the ones shared with you. |
+| [`list_papers_in_collection`](https://docs.consensus.app/mcp-tools/list-papers-in-collection) | Browse, search and sort the papers in a collection. |
+| [`create_collection`](https://docs.consensus.app/mcp-tools/create-collection) | Create a collection or subcollection. |
+| [`update_collection`](https://docs.consensus.app/mcp-tools/update-collection) | Rename, describe or move a collection. |
+| [`add_papers_to_collection`](https://docs.consensus.app/mcp-tools/add-papers-to-collection) | Save papers to a collection by paper ID or DOI. |
+| [`remove_papers_from_collection`](https://docs.consensus.app/mcp-tools/remove-papers-from-collection) | Remove papers from a collection. |
+| [`delete_collection`](https://docs.consensus.app/mcp-tools/delete-collection) | Permanently delete a collection and its subcollections. |
+| `get_usage` | Check how much of your plan's usage is left and when it resets. |
+
+Full reference: [MCP tools and capabilities](https://docs.consensus.app/mcp-tools/overview).
 
 `search` returns title, authors, journal, year, DOI, citation count, study type, sample size, a key takeaway and a link to the paper. Its filters cover publication date, study design (RCT, meta-analysis, systematic review, cohort study and more), human and controlled studies, minimum sample size, journal quality (SJR quartile), minimum citations, open access, preprints, clinical guidelines, Medical mode, academic field and country of study.
 
-The Thread tools need a Consensus account or an API key. See [when to use search and when to start a Thread](https://docs.consensus.app/mcp-tools/quickstart).
+The Thread tools need a Consensus account or an API key. The Library tools need a signed-in account or a personal API key, and are free on every plan. See [when to use search and when to start a Thread](https://docs.consensus.app/mcp-tools/quickstart).
 
 ## What people use it for
 
@@ -172,14 +185,15 @@ More worked examples: [docs.consensus.app/use-cases](https://docs.consensus.app/
 
 ## Plans and limits
 
-Your Consensus plan sets the limits, not your Claude or ChatGPT subscription. The MCP server and the [Consensus API](https://github.com/Consensus-NLP/consensus-api) share one monthly pool.
+Your Consensus plan sets the limits, not your Claude or ChatGPT subscription. The MCP server and the [Consensus API](https://github.com/Consensus-NLP/consensus-api) share one monthly pool, and plans don't include a fixed number of calls.
 
 | | No account | Free | Pro / Teams | Deep | Enterprise |
 |---|---|---|---|---|---|
 | Papers per search | 3 | 10 | Up to 300 | Up to 750 | Up to 1,000 |
-| Calls per month | No monthly limit | 30 | 500 | 2,000 | Custom |
+| Usage | No monthly limit | Free access | Expanded | Maximum | Custom |
 | Study type, takeaway and DOI | No | No | Yes | Yes | Yes |
 | Full-text excerpts | No | No | Yes | Yes | Yes |
+| Complete text, citations and references | No | No | Yes | Yes | Yes |
 
 A call is one request per 100 papers returned. Paid plans can turn on additional usage at $0.05 per call. Full details and rate limits: [MCP plans and access](https://docs.consensus.app/mcp-plans-and-access). Pricing: [consensus.app/pricing](https://consensus.app/pricing/).
 
