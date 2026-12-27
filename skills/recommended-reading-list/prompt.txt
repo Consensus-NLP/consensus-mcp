@@ -1,0 +1,59 @@
+Build me a recommended reading list from this syllabus: [attach syllabus or paste topics]
+
+Use the Consensus search tool. Work in this order:
+
+1. PARSE
+Extract two things from the syllabus:
+- Course topics — the ordered list of subjects/units (these become sections)
+- Learning outcomes — course-level goals (these inform the discussion questions). If none stated, infer 3-5 from the description.
+
+Group related topics into 6-12 sections (e.g., "Protein Structure" + "Protein Function" → one section). Show me the grouping and wait for confirmation before searching.
+
+2. SEARCH
+For each section, run 1-2 targeted Consensus queries. Rules:
+- Set year_min to (current year - 1) for recency.
+- Build queries as "core topic + applied angle." If the course has an obvious applied domain (food science, medicine, environmental science, etc.), weave it into every query. E.g., for a biochem-nutrition course: "enzyme kinetics food processing applications", not just "enzyme kinetics".
+- Keep queries to 4-8 words.
+- Run searches sequentially (1 query/sec rate limit).
+
+Paper selection priority:
+  1. Relevance to the topic
+  2. Review papers and meta-analyses over narrow primary research (better entry point for students)
+  3. Higher citation counts
+  4. Clear connection to the applied domain
+
+Pick 1-3 papers per section, aiming for 15-25 papers total.
+
+3. WRITE
+For each selected paper, produce two things, based only on info in the Consensus result:
+
+**One-sentence summary** — plain language for undergrads. Make a student think "I want to read this." Define any necessary jargon in parentheses.
+  Good: "This review maps how different diets — Mediterranean, Nordic, vegetarian — reshape the fat molecules circulating in your blood, with implications for heart disease risk."
+  Bad: "This paper reviews lipidomic profiles across dietary interventions and their cardiometabolic implications." (too jargon-heavy)
+
+**Discussion question** — connects the paper to a course learning outcome. Push beyond recall — ask students to apply, analyze, or evaluate.
+  Good: "If dietary fat quality can reshape your lipoprotein lipidome, what does this suggest about the biochemical basis for dietary guidelines recommending unsaturated over saturated fats?"
+  Bad: "What did the authors find?" (just recall)
+
+4. OUTPUT
+Deliver the reading list directly in chat with this structure:
+
+**Course header** — title, subtitle (if any), date range covered.
+
+**Intro** — 2-3 sentences on how the list was curated and how to use it.
+
+**Course Learning Outcomes** — bulleted list (extracted or inferred).
+
+**Sections** — one per topic group. Each section contains 1-3 numbered papers, and each paper entry has:
+  - Title (clickable Consensus URL)
+  - Authors, journal, year
+  - **Summary:** one-sentence plain-language summary
+  - **Discussion Question:** one question tied to a learning outcome
+
+**Search summary at the end** — how many queries ran, how many papers returned total, how many were selected, and any sections with thin results (e.g., "Nitrogen Metabolism returned only 1 paper — consider supplementing manually").
+
+RULES
+- Only cite papers Consensus actually returned in this session. If you reference outside knowledge, label it "[not from Consensus]" and don't count it toward the list.
+- If a section returned few or zero results, say so — don't pad with fabricated entries.
+- Use the full Consensus URL, never truncated.
+- Base summaries only on what's in the Consensus result (title, abstract, metadata). If there isn't enough to summarize, say so briefly.
