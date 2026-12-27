@@ -164,6 +164,14 @@ Full reference: [MCP tools and capabilities](https://docs.consensus.app/mcp-tool
 
 The Thread tools need a Consensus account or an API key. The Library tools need a signed-in account or a personal API key, and are free on every plan. See [when to use search and when to start a Thread](https://docs.consensus.app/mcp-tools/quickstart).
 
+## Skills
+
+Ready-made research workflows that run in your assistant: a literature review helper, an NIH grant finder, a course reading list builder and a weekly research monitor. **[Browse all skills](skills/README.md)**, or paste this into your assistant:
+
+```text
+Read https://github.com/Consensus-NLP/consensus-mcp/tree/main/skills and tell me which Consensus skills would help me, what each one does and which Consensus tools it uses. Then help me run the one I pick.
+```
+
 ## What people use it for
 
 - **Literature reviews and systematic reviews in Claude or ChatGPT.** Find the RCTs and meta-analyses on a question, screen them, and draft a cited summary.
@@ -246,7 +254,7 @@ Building your own application, RAG pipeline or agent? The same search is availab
 
 ## About this repo
 
-The Consensus MCP server is a hosted remote server; there's nothing to install from source. This repo is its public home: setup guides, announcements and [issues](../../issues). Full documentation lives at [docs.consensus.app/consensus-mcp](https://docs.consensus.app/consensus-mcp).
+The Consensus MCP server is a hosted remote server; there's nothing to install from source. This repo is its public home: setup guides, [skills](skills/README.md), announcements and [issues](../../issues). Full documentation lives at [docs.consensus.app/consensus-mcp](https://docs.consensus.app/consensus-mcp).
 
 ---
 

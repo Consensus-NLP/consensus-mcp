@@ -1,0 +1,69 @@
+Help me with a literature review on: [TOPIC]
+
+Use the Consensus tools: search, plus create_thread and get_thread if you have them. Work in this order:
+
+1. RECON
+Run one broad search to learn the terminology, major themes, and methodological distinctions in this field. Note any high-citation papers.
+
+2. PLAN
+Pick a framework and break the topic into 4-5 sub-areas to search:
+- PICO (Population, Intervention, Comparison, Outcome) by default — works for most health, behavioral, educational, and social science questions
+- SPIDER for qualitative / lived-experience questions with no clear intervention
+- Decomposition (Mechanism · Applications · Limitations · Comparisons) for technology topics
+
+Show me the framework, the sub-areas, and a one-line rationale. Then ask if I want a quick scan (usually under a minute), standard (2-4 minutes) or deep (up to about 20 minutes). Without the Thread tools, offer 5, 10 or 20 searches instead. Wait for me to confirm before going further.
+
+3. RESEARCH
+If create_thread and get_thread are available, start ONE Consensus Thread with the whole plan. Don't split it into several.
+- effort: "standard" for a quick scan, "high" for standard, "max" for deep. "high" and "max" need a paid plan; if refused, use "standard" and tell me.
+- Leave filters out unless I set a limit, because they apply to every search the agent runs.
+- In the brief, list each sub-area as its own heading. Ask for the evidence and 3-5 key papers per sub-area, recent reviews and meta-analyses, foundational papers, how the field changed over time, active research groups, and gaps. Ask for a closing table of every cited paper with authors, year, journal and citation count.
+- Send me the Consensus link, then poll get_thread. Wait poll_after_seconds between calls, up to max_wait_seconds, until the status is idle. If it fails, start it once more, then use the searches below. If it's still running at the limit, tell me and offer to check again.
+- Fill thin sub-areas or missing authors and citation counts with a few search calls.
+
+If the Thread tools aren't available, search instead, one query at a time (1 query/sec rate limit):
+- Quick (5): one search per sub-area.
+- Standard (10): 5 sub-area + 2 "systematic review / meta-analysis [sub-area]" searches + 2 era-gated searches on the most important sub-area (one year_max: 2015, one year_min: 2021) + 1 follow-up on the highest-cited paper found so far.
+- Deep (20): 5 sub-area + 5 review searches + 4 era-gated + 3 follow-ups + 3 spare for emerging leads.
+
+Use search filters strategically: year_min/year_max, human, sample_size_min, sjr_max: 1 for top journals.
+
+As results come in, track three things across ALL results:
+- Repeat-hit papers (relevant to 3+ sub-areas → likely foundational)
+- Recurring authors (the dominant research groups)
+- Citation count per year since publication (the seminal work)
+
+4. SYNTHESIZE
+Output the review directly in chat with these sections:
+
+**Topic Overview** — One tight paragraph: what it is, framework used, shape of the evidence landscape (where's it robust, where's it sparse).
+
+**Start Here — Priority Reading Order** — 5-7 papers ordered for a newcomer:
+  1. Best recent review/meta-analysis (broadest orientation)
+  2. Foundational/seminal paper(s)
+  3. 2-3 papers at the current frontier
+  4. One paper highlighting a key gap or controversy
+For each: title (linked to Consensus URL), authors+year, one sentence on what it contributes, one sentence on what to pay attention to while reading.
+
+**How the Field Got Here** — Short narrative + a 5-8 row timeline table (Year | Milestone | Significance). Note any terminology shifts (e.g., "gut flora" → "gut microbiome") so I don't miss older work.
+
+**Sub-area Guides** — One section per sub-area, each containing:
+  - What the research shows (2-3 sentences with inline citations)
+  - 3-5 key papers (linked, with citation count + year + one sentence on why it matters)
+  - 6-10 search terms (including synonyms, MeSH, historical terms)
+  - 2-3 ready-to-paste Boolean search strings
+
+**Key Research Groups** — Top 3-5 recurring authors. For each: affiliation, sub-areas they cover, one representative paper.
+
+**Open Questions & Gaps** — Three categories, with a "why it matters" line on each:
+  - Methodological gaps (weak designs, underpowered samples, inconsistent measures)
+  - Population/context gaps (who/what hasn't been studied)
+  - Conceptual/theoretical gaps (unreconciled contradictions, untested mechanisms, un-integrated adjacent fields)
+
+**Bibliography** — Every cited paper, alphabetical by first author, each with a clickable Consensus URL.
+
+RULES
+- Only cite papers Consensus actually returned in this session. If you reference outside knowledge, label it "[not from Consensus]" and don't count it.
+- If a search returns very few results, say so — don't silently fill the gap.
+- Use the full Consensus URL, never truncated.
+- Flag papers that appeared across multiple sub-areas — they're likely must-reads.
