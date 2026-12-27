@@ -1,13 +1,13 @@
 ---
 name: recommended-reading-list
-description: "Generate a curated supplementary reading list from any course syllabus using Consensus academic search. Use this skill whenever a user uploads a syllabus, course outline, or curriculum document and wants to find recent research papers, build a reading list, or discover literature related to course topics. Also trigger when the user says 'find papers for my course', 'create a reading list from this syllabus', 'recent research for my class', 'supplementary readings', 'find journal articles for these topics', or 'what recent papers cover this material'. Even casual mentions like 'any new research on these course topics?' or 'update my syllabus with recent papers' should trigger this skill. This skill parses the syllabus to extract topics and learning outcomes, searches Consensus for recent peer-reviewed papers, and produces a professionally formatted .docx reading list with clickable Consensus links, one-sentence summaries, and discussion questions tied to course learning goals."
+description: "Generate a curated supplementary reading list from any course syllabus using Consensus academic search. Use this skill whenever a user uploads a syllabus, course outline, or curriculum document and wants to find recent research papers, build a reading list, or discover literature related to course topics. Also trigger when the user says 'find papers for my course', 'create a reading list from this syllabus', 'recent research for my class', 'supplementary readings', 'find journal articles for these topics', or 'what recent papers cover this material'. Even casual mentions like 'any new research on these course topics?' or 'update my syllabus with recent papers' should trigger this skill. This skill parses the syllabus to extract topics and learning outcomes, uses Consensus to find recent peer-reviewed papers, and produces a professionally formatted .docx reading list with clickable Consensus links, one-sentence summaries, and discussion questions tied to course learning goals."
 ---
 
 # Recommended Reading List Generator
 
 ## Overview
 
-This skill takes a course syllabus (PDF, DOCX, or text) and produces a professional Word document containing a curated reading list of recent peer-reviewed research. It uses the Consensus MCP tool — powered by a database of 200+ million academic papers — to find papers that map to each course topic. The output includes clickable links to each paper on Consensus, a one-sentence plain-language summary, and a thought-provoking discussion question that ties the paper back to the course's learning goals.
+This skill takes a course syllabus (PDF, DOCX, or text) and produces a professional Word document containing a curated reading list of recent peer-reviewed research. It uses the Consensus MCP tools — powered by a database of 400+ million academic papers — to find papers that map to each course topic. The output includes clickable links to each paper on Consensus, a one-sentence plain-language summary, and a thought-provoking discussion question that ties the paper back to the course's learning goals.
 
 The instructor or student walks away with a ready-to-distribute .docx that supplements their textbook with the latest research.
 
@@ -17,16 +17,16 @@ This skill calls an external search tool (Consensus) and builds a document from 
 
 To earn that trust, follow these principles throughout:
 
-**Only use what Consensus returns.** Every paper title, author list, journal name, year, and URL in the final document must come from a Consensus search result received during this session. If you know of a great paper from your training data but Consensus didn't return it, do not include it. If you want to mention it conversationally, label it clearly: `[Not from Consensus — model knowledge]`.
+**Only use what Consensus returns.** Every paper title, author list, journal name, year, and URL in the final document must come from a Consensus search or Thread result received during this session. If you know of a great paper from your training data but Consensus didn't return it, do not include it. If you want to mention it conversationally, label it clearly: `[Not from Consensus — model knowledge]`.
 
-**Confirm before moving on.** A search is not complete until you've seen the results come back. Don't mark a section as "done" based on having sent the query — wait for the response, inspect the papers returned, and then proceed to the next query.
+**Confirm before moving on.** A Thread is not complete until its status is `idle`. A search is not complete until you've seen the results come back. Don't mark a section as "done" based on having sent the query — wait for the response, inspect the papers returned, and then proceed to the next query.
 
 **Track your numbers.** Throughout the search phase, maintain a running tally of three separate counts:
-- **Queries sent**: how many Consensus searches you executed
-- **Papers received**: how many total papers Consensus returned across all searches
+- **Queries sent**: how many Consensus searches you executed, plus the Thread if you used one
+- **Papers received**: how many total papers Consensus returned, across all searches and the papers the Thread cited
 - **Papers cited**: how many papers you selected for the final document
 
-These numbers will appear in the audit log (see Phase 4). They help the user understand coverage — for instance, if the free tier returned 3 papers per query and you ran 12 queries, the user knows you worked with a pool of ~36 candidates.
+These numbers will appear in the audit log (see Phase 4). They help the user understand coverage — for instance, if a Thread cited 24 papers and two searches added 10, the user knows you worked with a pool of ~34 candidates.
 
 **Surface gaps, don't fill them silently.** If a search returns zero results, or fewer results than expected, tell the user. Don't quietly substitute model knowledge. A section with one paper and a note saying "Consensus returned limited results for this topic — consider broadening the search or checking manually" is far more honest than padding with fabricated entries.
 
@@ -43,7 +43,59 @@ If the syllabus doesn't have explicit learning outcomes, infer 3-5 from the cour
 
 Group closely related topics together into sections (e.g., "Protein Structure" and "Protein Function" can become one section). Aim for 6-12 sections — enough granularity to be useful, but not so many that the document feels fragmented. Present this grouping to the user and confirm before searching.
 
-### Phase 2: Search Consensus for Each Section
+### Phase 2: Find Papers for Each Section
+
+Hand the confirmed sections to the Consensus research agent as one Thread, then fill any gaps with `search`. The goal is to find papers that are recent, relevant to the topic, and ideally connected to real-world applications (food science, nutrition, health, disease — whatever the course emphasizes).
+
+**Use Step 2C instead** if `create_thread` and `get_thread` aren't available. They appear only when the user is signed in to Consensus.
+
+#### Step 2A: Start the Thread
+
+Call `create_thread` with:
+
+| Parameter | Value |
+|---|---|
+| `input_message` | The brief below, up to 10,000 characters |
+| `effort` | `high`, so the agent can cover every section. It needs a paid Consensus plan and uses more of it than `standard`, so say so when you confirm the sections. Use `standard` if the user prefers, or if `high` is refused. |
+| `filters` | `{"year_min": <current year minus 1>}`, or the range the user asked for. Add another filter only if the user asked for that limit. Filters apply to every search the agent runs. |
+
+```
+Build a supplementary reading list for <course title and level>.
+Applied focus: <food science, medicine, environmental science, ...>
+Learning outcomes: <list>
+
+For each section below, recommend 2-4 papers published in <year range>. Use a
+separate heading for each section, and don't repeat a paper across sections.
+1. <section and the topics it covers>
+2. ...
+
+Choose papers in this order of priority:
+1. Relevance to the section
+2. Reviews and meta-analyses over narrow primary research
+3. Higher citation counts
+4. A clear link to the applied focus
+
+For each paper, give the title, all authors, year, journal, citation count, study
+design, main finding, and why it suits undergraduates. If a section has too few
+good papers, say so instead of stretching.
+```
+
+Then follow these rules:
+- **Use one Thread for the whole course,** not one per section.
+- **Share the link.** `create_thread` returns right away with `status: "running"`. Send the user its Consensus link. A `high` run usually takes 2 to 4 minutes, and occasionally about 10.
+- **Poll at the pace it sets.** Call `get_thread` with the `thread_id` and `interaction_id`. Wait `poll_after_seconds` between calls and stop after `max_wait_seconds`. If it's still running then, tell the user and offer to check again later.
+- **Finish on `idle`.** Only an `idle` Thread has the full answer. Once it's idle, call `get_thread` once more with `include_trace: true` to get the steps for the audit log.
+- **If the Thread fails,** start it once more. If it fails again, or the account is out of usage, tell the user and offer the search-only workflow in Step 2C.
+
+#### Step 2B: Read the Result and Fill Gaps
+
+Take papers from the Thread's `citations`. Each has a title, year, journal, Consensus URL, `paper_id` and supporting quotes (`snippets`). Take authors and citation counts from the answer or the References in `document`. If either is missing, look the paper up with `search`, but only for papers you'll cite. If Consensus gives only the first author, write "First author et al." Never guess.
+
+If a section has no suitable paper, run one or two `search` calls for it, using the query tips in Step 2C. If it's still empty, leave it short and say so.
+
+The Thread's `document` is source material, not the deliverable. Build the reading list in Phase 4 from it.
+
+#### Step 2C: Search-only Workflow (when Threads aren't available)
 
 For each section, craft 1-2 targeted search queries and run them using the Consensus MCP search tool. The goal is to find papers that are recent (set `year_min` to the current year minus 1), relevant to the topic, and ideally connected to real-world applications (food science, nutrition, health, disease — whatever the course emphasizes).
 
@@ -77,7 +129,9 @@ For each section, craft 1-2 targeted search queries and run them using the Conse
 
 **After each search, record what you got.** For each query, note: the query string, how many papers were returned, and which papers (if any) you're selecting. This is the raw material for the audit log.
 
-**Tool constraints to be aware of:** The Consensus free tier returns up to 3 papers per search. With ~10 sections and 1-2 queries each, expect 30-60 candidate papers total. This is a hard ceiling imposed by the tool — not a limitation of your searching. Report this to the user so they understand the scope of coverage. If they have a Consensus Pro account, more results per search are available.
+**Tool constraints to be aware of:** Papers per search depend on the user's Consensus plan: 3 without an account, 10 on Free, and up to 300 or more on paid plans. A search returns 20 unless you set `page_size`. With ~10 sections and 1-2 queries each, that's enough candidates on any signed-in plan. If a response mentions a limit, report it to the user so they understand the scope of coverage.
+
+#### Step 2D: Select the Papers (both routes)
 
 **Paper selection criteria** (in priority order):
 1. Relevance to the course topic
@@ -89,7 +143,7 @@ Select 1-3 papers per section from what Consensus returned, aiming for 15-25 pap
 
 ### Phase 3: Write Summaries and Discussion Questions
 
-For each selected paper, write two things. Base your summaries only on information present in the Consensus search results (title, abstract, metadata). If the search result doesn't provide enough context for a meaningful summary, say so briefly rather than inventing details.
+For each selected paper, write two things. Base your summaries only on information present in the Consensus results (title, abstract, metadata, quotes, and what the Thread says about the paper). If they don't provide enough context for a meaningful summary, say so briefly rather than inventing details.
 
 **One-sentence summary:** A plain-language sentence that captures what the paper found or reviewed, written for an undergraduate audience. Avoid jargon where possible; if a technical term is necessary, define it in parentheses. The summary should make a student think "I want to read this."
 
@@ -135,15 +189,21 @@ Use the bundled script at `scripts/generate_reading_list.js` to produce the Word
     }
   ],
   "auditLog": {
-    "totalQueriesSent": 12,
+    "thread": {
+      "url": "https://consensus.app/search/...",
+      "effort": "high",
+      "papersRetrieved": 120,
+      "papersIncluded": 24
+    },
+    "totalQueriesSent": 3,
     "totalPapersReceived": 34,
     "totalPapersCited": 18,
-    "toolConstraints": "Consensus free tier: max 3 papers per query",
+    "toolConstraints": "None reported",
     "searchDetails": [
       {
         "section": "Nucleic Acids",
         "query": "nucleic acid structure function food safety",
-        "papersReturned": 3,
+        "papersReturned": 5,
         "papersSelected": 2,
         "status": "success"
       }
@@ -152,6 +212,8 @@ Use the bundled script at `scripts/generate_reading_list.js` to produce the Word
   }
 }
 ```
+
+Set `thread` to `null` if you used the search-only workflow.
 
 Note the `auditLog` field — this captures the full search trail so the user (and anyone reviewing the document later) can verify exactly what was searched, what came back, and what was included. The document generation script doesn't render the audit log into the .docx itself, but the data is preserved in the JSON. You'll also surface a summary in your chat response (see Phase 5).
 
@@ -188,7 +250,7 @@ Save the .docx to the user's workspace folder and provide a `computer://` link.
 
 Along with the link, include a brief **audit summary** in your chat message. Apply the same sourcing and attribution standards here as in the document — your chat message is part of the deliverable. Format it something like:
 
-> **Search summary:** Ran 12 Consensus queries across 10 topic sections. Consensus returned 34 papers total (free tier cap: 3 per query). Selected 18 for the final reading list. No search failures.
+> **Search summary:** Ran one Consensus Thread across 10 topic sections ([view it in Consensus](link)), plus 2 searches to fill gaps. Consensus returned 34 papers total. Selected 18 for the final reading list. No failures.
 >
 > **Sections with limited results:** "Nitrogen Metabolism" returned only 1 relevant paper. You may want to supplement this section manually.
 >
@@ -198,7 +260,7 @@ If any searches failed, any sections had zero results, or any model knowledge wa
 
 ## Important Notes
 
-- **Year range:** Default to papers from the last 1-2 years. If the user asks for a wider range, adjust `year_min` in the Consensus searches accordingly.
-- **Consensus free tier:** Returns 3 papers per search. With ~10 topic sections, expect ~30 candidates. If the user has a Consensus Pro account, you can get more results per search.
+- **Year range:** Default to papers from the last 1-2 years. If the user asks for a wider range, adjust `year_min` in the Thread's `filters` and in any searches.
+- **Consensus plans:** Threads need a signed-in account, and `high` effort needs a paid plan. Without an account, search returns only 3 papers at a time, so suggest signing in.
 - **Non-English syllabi:** The skill works with any language — extract topics and search in English (Consensus indexes English-language papers), but note in the document if the course is taught in another language.
 - **Multiple file types:** The syllabus might be a PDF, DOCX, image, or even pasted text. Use the appropriate tool to extract content (Read for PDF/text, pandoc for DOCX, vision for images).

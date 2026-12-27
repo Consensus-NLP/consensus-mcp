@@ -21,7 +21,7 @@ Output: a Word document (.docx) the researcher can edit, annotate, and build on 
 The **Consensus plugin must be installed, authorized, and added to the current conversation** before the research-positioning workflow can run.
 
 1. Inspect the tools available in the current conversation for the Consensus search tool.
-2. If Consensus is installed and callable, use it for every academic search in Phase 2A.
+2. If Consensus is installed and callable, use it for every academic search in Phase 2A. Also check for `create_thread` and `get_thread`, which Phase 2A uses when they're available.
 3. If Consensus is unavailable, use ChatGPT's plugin-install request control to prompt the user to install the Consensus plugin and add it to the conversation when that control can resolve Consensus. Otherwise, explain that Consensus is required so this skill can accurately search research articles and reduce hallucinations; ask the user to install, authorize, and add it to the conversation, then pause.
 4. If the user says Consensus is already installed but its search tool is still unavailable, explain that they can add it to the conversation by clicking the **+** button in the message bar or by tagging `@Consensus` in a message.
 5. Confirm that the Consensus search tool is callable before continuing.
@@ -36,22 +36,19 @@ These rules govern every step of this skill. They exist because grant applicants
 
 ### Execution discipline
 - A step is not complete until its result is confirmed received. Never mark a search or API call "done" based on intent — only on a confirmed response.
+- Use one Consensus Thread for the positioning analysis when Threads are available (Phase 2A). A Thread is complete only when its status is `idle`.
 - Run Consensus searches **sequentially, one at a time**, with a minimum 1-second pause between calls. The Consensus API enforces a 1 query/second rate limit — parallel calls will fail or be throttled. After each search, confirm results were received before proceeding to the next.
 - Run RePORTER API calls sequentially as well — wait for each response before sending the next.
 
 ### Data sourcing
-- Count only what was returned by tool calls in this session. Never supplement with information from training knowledge, prior conversations, or any source other than the current Consensus response, NIH RePORTER response, or official NIH page retrieved during this workflow.
+- Count only what was returned by tool calls in this session. Never supplement with information from training knowledge, prior conversations, or any source other than the current Consensus response, NIH RePORTER response, Grants.gov response, or official NIH page retrieved during this workflow.
 - If a search returns fewer results than expected (e.g., 0–2 papers for a facet), surface that gap explicitly to the researcher. Do not fill it silently with training knowledge.
 - If training knowledge is included for any reason (e.g., mechanism budget ranges, submission dates), label it `[Not from Consensus/RePORTER — reference information]` and exclude it from paper counts and citation lists.
 
 ### Counts & attribution
 - Track three separate numbers per search facet: **queries sent**, **results received** (actually shown/returned in the response), and **results cited** in the final document. Never conflate them.
 - Every cited paper must have a retrievable URL (Consensus link or DOI) from this session. No URL = not citable.
-- **Detect Consensus plan-tier caps.** Consensus responses include language like "Found 20 papers, showing top 10." Parse this for every search. The number *shown* (not found) is your actual result count — you can only cite what was shown. Typical caps by tier:
-  - **Unauthenticated / not logged in**: ~3 results shown
-  - **Free plan**: ~10 results shown (out of ~20 found)
-  - **Premium plan**: ~20 results shown
-  If you detect a cap (e.g., "showing top 10" when 20 were found), log it in the audit log and surface it to the researcher: "Consensus found [N] papers but returned [M] due to plan limits. Citations are drawn only from the [M] shown." This is critical — the researcher needs to know whether sparse results reflect a genuine gap in the literature or just a plan-tier ceiling.
+- **Report Consensus limits.** Papers per search depend on the plan: 3 without an account, 10 on Free, and up to 300 or more on paid plans. A search returns 20 unless you set `page_size`, so "showing top 20" is the default page, not a plan limit. Responses include language like "Found 20 papers, showing top 10." Parse this for every search. The number *shown* (not found) is your actual result count — you can only cite what was shown. If a limit cut the results, log it and tell the researcher, so they can tell a real gap in the literature from a plan limit. For a Thread, record the papers it retrieved, found eligible and included (`stats`).
 - Report all tool constraints that affect coverage: Consensus result caps per query, RePORTER pagination limits, and any rate-limit-induced gaps. The researcher should understand the ceiling on what this analysis can find.
 
 ### Error handling
@@ -116,9 +113,59 @@ Once you have the research idea + these 3 answers, proceed immediately:
 
 ---
 
-### Phase 2A: Research Positioning Analysis (5 Consensus searches)
+### Phase 2A: Research Positioning Analysis (Consensus)
 
 The goal of this phase is NOT to answer "is this novel?" — it's to produce **positioning language** the researcher can use in their grant application. The output should read like a draft of their Significance and Innovation sections: "The field has established X and Y, but no one has done Z in this population — that's the gap this project fills."
+
+**Use one Consensus Thread for all five facets.** A Thread hands the work to the Consensus research agent, which runs many searches, reads full text and returns a cited answer with exact quotes. If `create_thread` and `get_thread` aren't available, use the **search-only workflow** below. They appear only when the researcher is signed in to Consensus.
+
+#### Start the Thread
+
+Call `create_thread` with:
+
+| Parameter | Value |
+|---|---|
+| `input_message` | The brief below, up to 10,000 characters |
+| `effort` | `high`. It needs a paid Consensus plan and uses more of it than `standard`. If it's refused, use `standard` and tell the researcher. |
+| `filters` | `{"year_min": <current year minus 6>}`. Add another filter only if the researcher asked for that limit. Filters apply to every search the agent runs. |
+
+```
+Research positioning for an NIH grant application.
+Idea: <the research idea, population, setting and proposed method>
+
+Answer these five questions under separate headings:
+1. What's established: what does the field already agree on about <core concept>?
+2. The stakes: prevalence, burden, outcomes and disparities of <condition> in
+   <population>.
+3. Current approaches and their limits: <interventions, methods or guidelines>
+   used today, and where they fall short.
+4. The proposed method in adjacent contexts: has <method> been applied to
+   similar problems or populations, and what happened?
+5. What researchers say is missing: gaps, limitations and future directions the
+   authors state themselves. Read the full text where you can, and quote their
+   exact words.
+
+Cite at least 3 directly relevant papers per question where they exist. If the
+evidence is thin, say so. End with a table of every cited paper: title, all
+authors, year, journal, citation count, and the questions it informs.
+```
+
+Then follow these rules:
+- **Use one Thread,** not one per facet.
+- **Share the link.** `create_thread` returns right away with `status: "running"`. Send the researcher its Consensus link. A `high` run usually takes 2 to 4 minutes, and occasionally about 10. You can start Phase 2B while it runs.
+- **Poll at the pace it sets.** Call `get_thread` with the `thread_id` and `interaction_id`. Wait `poll_after_seconds` between calls and stop after `max_wait_seconds`. If it's still running then, tell the researcher and offer to check again later.
+- **Finish on `idle`.** Only an `idle` Thread has the full answer. Once it's idle, call `get_thread` once more with `include_trace: true` to get the steps for the audit log.
+- **If the Thread fails,** start it once more. If it fails again, or the account is out of usage, tell the researcher and offer the search-only workflow.
+
+#### Read the result and fill gaps
+
+- **Papers:** use the Thread's `citations`. Each has a title, year, journal, Consensus URL and `paper_id`. Take authors and citation counts from the brief's table or the References in `document`. If either is missing, look the paper up with `search`, but only for papers you'll cite. If Consensus gives only the first author, write "First author et al." Never guess.
+- **Gap quotes:** use the exact text in `citations[].snippets[].quote`, matched to its paper. Don't quote the agent's own summary as if an author wrote it.
+- **Thin facets:** if a facet has fewer than 3 directly relevant papers, run its search below. If it's still thin, say so.
+
+The Thread's `document` is source material, not the deliverable. Build the positioning brief from it.
+
+#### Search-only workflow (when Threads aren't available)
 
 Run 5 searches using `Consensus:search` **sequentially** (one at a time, with at least a 1-second pause between each call). After each search, confirm results were received and log the count before moving to the next. If a search fails, wait 3 seconds, retry once, and log the outcome. Each search builds a different part of the positioning argument.
 
@@ -137,60 +184,64 @@ Call the Consensus search tool with the required `query` parameter. Use only the
 | `exclude_preprints` | boolean | Set to `true` when only peer-reviewed papers should be returned. |
 | `duration_min` | integer | Minimum study duration in days. |
 | `duration_max` | integer | Maximum study duration in days. |
+| `month_min`, `month_max` | integer | Publication month, 1 to 12. Use with `year_min` and `year_max`. |
+| `page_size` | integer | Results per search. Defaults to 20, capped by the user's plan. |
 
-Translate a user-specified publication window into `year_min` and/or `year_max`. These filters use publication-year precision, so do not imply a month-or-day cutoff. Record all filters in the audit log exactly as sent.
+Translate a user-specified publication window into `year_min` and `year_max`, adding `month_min` and `month_max` when the user gives months. Record all filters in the audit log exactly as sent.
 
 **Search 1 — What's established (the foundation)**
 What does the field already agree on? This becomes the "what is known" setup in a Significance section.
 ```
 query: "<the core research concept as a focused academic query>"
-year_min: 2019
+year_min: <current year minus 6>
 ```
 
 **Search 2 — The problem's importance (the stakes)**
 Why does this matter? Prevalence, burden, outcomes, disparities. This is the "why now" and "why this matters" argument.
 ```
 query: "<disease or condition prevalence outcomes burden in [target population]>"
-year_min: 2019
+year_min: <current year minus 6>
 ```
 
 **Search 3 — Current approaches and their limits (the competition)**
 What interventions, methods, or solutions exist today? Understanding current practice reveals what's insufficient — which is the researcher's opening.
 ```
 query: "<current clinical management interventions guidelines for [condition or domain]>"
-year_min: 2019
+year_min: <current year minus 6>
 ```
 
 **Search 4 — The proposed method in adjacent contexts (the innovation angle)**
 Has anyone applied this specific approach elsewhere? If yes, that's validation. If no, that's novelty. Either way, it's useful positioning.
 ```
 query: "<methodological approach or technique applied to [similar problems or populations]>"
-year_min: 2019
+year_min: <current year minus 6>
 ```
 
 **Search 5 — What researchers say is missing (the gap — most important)**
 This is the highest-value search. Explicitly look for language where researchers call out gaps, limitations, and future directions. These quotes become the backbone of the positioning argument.
 ```
 query: "<research gaps limitations unmet needs future directions in [the field]>"
-year_min: 2019
+year_min: <current year minus 6>
 ```
 
-**After all 5 complete, verify and then build the positioning brief:**
+#### Build the positioning brief (both routes)
 
-Before synthesizing, verify completeness. For each of the 5 searches, confirm you have a response with a result count. If any search returned 0 results or failed, note it explicitly — this is a gap the researcher needs to know about. Initialize a running audit log tracking: search facet, query used, results received, and results that will be cited.
+**After the Thread is idle, or all 5 searches complete, verify and then build the brief:**
+
+Before synthesizing, verify completeness. Confirm the Thread answered all five questions. For each search you ran, confirm you have a response with a result count. If any search returned 0 results or failed, note it explicitly — this is a gap the researcher needs to know about. Initialize a running audit log tracking: search facet, query used, results received, and results that will be cited.
 
 The synthesis is the most important output of this entire skill. Don't just list counts — build an argument.
 
-1. **Deduplicate** papers across all 5 searches by title/DOI. Papers found in multiple facets are high-signal. Record the pre- and post-deduplication counts.
+1. **Deduplicate** papers across all facets by title/DOI. Papers found in multiple facets are high-signal. Record the pre- and post-deduplication counts.
 
-2. **Extract gap quotes first** — scan abstracts for language like "future research should", "remains unclear", "no studies have", "limited evidence", "further investigation needed", "critical gap". Pull 3–5 of these with full citations. These are the centerpiece.
+2. **Extract gap quotes first** — scan the Thread's quotes (or, with search only, the abstracts) for language like "future research should", "remains unclear", "no studies have", "limited evidence", "further investigation needed", "critical gap". Pull 3–5 of these with full citations. These are the centerpiece.
 
 3. **Write a positioning narrative** (2–3 paragraphs) that the researcher could adapt for their Significance/Innovation sections:
-   - Paragraph 1: "The field has established [X, Y, Z — from Searches 1-2]. The burden is significant because [stakes from Search 2]."
-   - Paragraph 2: "Current approaches include [Search 3 findings], but they fall short because [gap quotes from Search 5]. Specifically, [quote 1] and [quote 2]."
-   - Paragraph 3: "This project proposes [researcher's idea]. [Search 4 findings] suggest this approach is feasible, and the gap identified above shows it has not been applied to [this population/context]. This represents a [novel/underexplored] intersection."
+   - Paragraph 1: "The field has established [X, Y, Z — from facets 1-2]. The burden is significant because [stakes from facet 2]."
+   - Paragraph 2: "Current approaches include [facet 3 findings], but they fall short because [gap quotes from facet 5]. Specifically, [quote 1] and [quote 2]."
+   - Paragraph 3: "This project proposes [researcher's idea]. [facet 4 findings] suggest this approach is feasible, and the gap identified above shows it has not been applied to [this population/context]. This represents a [novel/underexplored] intersection."
 
-4. **Build a supporting evidence table** — this is secondary to the narrative above:
+4. **Build a supporting evidence table** — this is secondary to the narrative above. With a Thread, put the facet's question under Query Used and the papers it cited for that facet under Results Received:
    - Facet | Query Used | Results Received | Results Cited | Coverage Level (Minimal/Moderate/Substantial) | Key takeaway for positioning
    - If any facet received 0 results, include it in the table with a note: "No results returned — gap in coverage"
 
@@ -206,7 +257,7 @@ Before leaving Phase 2A, verify that every paper selected for citation has a tit
 
 ---
 
-### Phase 2B: Institute Mapping + Grant Discovery (run after 2A)
+### Phase 2B: Institute Mapping + Grant Discovery
 
 #### Step 1: RePORTER funded project search
 
@@ -214,12 +265,12 @@ Before leaving Phase 2A, verify that every paper selected for citation has a tit
 
 Run two searches through the command-execution tool — narrow (AND) and broad (OR):
 
-Compute the fiscal year window dynamically: use the current year and the 3 preceding years (e.g., if running in 2026, use `[2023, 2024, 2025, 2026]`). This keeps results current without manual updates.
+Compute the fiscal year window dynamically: use the current fiscal year and the 3 before it. NIH fiscal years start in October, so from October to December the current fiscal year is next year (e.g., in November 2026, use `[2024, 2025, 2026, 2027]`). This keeps results current without manual updates.
 
 ```bash
 # Narrow search — 3-4 core terms with AND
-CURRENT_YEAR=$(date +%Y)
-FY_RANGE="[$((CURRENT_YEAR-3)), $((CURRENT_YEAR-2)), $((CURRENT_YEAR-1)), $CURRENT_YEAR]"
+FY=$(date +%Y); [ "$(date +%-m)" -ge 10 ] && FY=$((FY+1))
+FY_RANGE="[$((FY-3)), $((FY-2)), $((FY-1)), $FY]"
 
 curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
   -H "Content-Type: application/json" \
@@ -227,7 +278,7 @@ curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
     "criteria": {
       "advanced_text_search": {
         "operator": "and",
-        "search_field": "projecttitle,terms,abstract",
+        "search_field": "projecttitle,terms,abstracttext",
         "search_text": "NARROW KEYWORDS"
       },
       "fiscal_years": '"$FY_RANGE"',
@@ -235,10 +286,12 @@ curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
     },
     "limit": 20,
     "offset": 0,
-    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","ProjectNumSplit","StudySection"]
+    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","ProjectNumSplit","FullStudySection","ProjectDetailUrl"]
   }'
 
 # Broad search — 5-6 related terms with OR
+FY=$(date +%Y); [ "$(date +%-m)" -ge 10 ] && FY=$((FY+1))
+FY_RANGE="[$((FY-3)), $((FY-2)), $((FY-1)), $FY]"
 curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
   -H "Content-Type: application/json" \
   -d '{
@@ -253,7 +306,7 @@ curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
     },
     "limit": 20,
     "offset": 0,
-    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","ProjectNumSplit","StudySection"]
+    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","ProjectNumSplit","FullStudySection","ProjectDetailUrl"]
   }'
 ```
 
@@ -288,7 +341,7 @@ This distinction is one of the most actionable findings for the researcher — s
 
 #### Step 3: Study Section Mapping
 
-From the combined project results, tally `study_section` values. This tells the researcher which review panels are evaluating work in their space — a critical strategic decision that most applicants don't think about systematically.
+From the combined project results, tally `full_study_section.srg_code`, and read each panel's name from `full_study_section.name`. This tells the researcher which review panels are evaluating work in their space — a critical strategic decision that most applicants don't think about systematically.
 
 For the top 2–3 study sections by count, include:
 - Study section abbreviation and full name
@@ -297,31 +350,59 @@ For the top 2–3 study sections by count, include:
 
 If study section data is missing or sparse in the results, note that honestly rather than guessing. The researcher can verify assignments via the CSR study section roster pages at `https://public.csr.nih.gov/studysections`.
 
-#### Step 4: NOSI Detection
+#### Step 4: Opportunity Status and NOSI Detection
 
-From the project results, extract all unique `opportunity_number` values. Filter for any that start with `NOT-` — these are Notices of Special Interest. For each NOSI found:
+RePORTER shows the opportunity each project was *funded under*. Many of those have since closed, so check each one before you mention it.
+
+**Check each unique `opportunity_number`** that starts with `PA-`, `PAR-`, `PAS-` or `RFA-` on Grants.gov. The API is public, needs no key and takes POST requests:
+
+```bash
+curl -s -X POST "https://api.grants.gov/v1/api/search2" \
+  -H "Content-Type: application/json" \
+  -d '{"oppNum": "PA-25-303", "oppStatuses": "forecasted|posted|closed|archived"}'
+```
+
+Read `data.oppHits[]`: `id`, `number`, `title`, `oppStatus`, `openDate` and `closeDate`. Only `posted` and `forecasted` opportunities are current. Never recommend a `closed` or `archived` one. Look for its replacement in the next search instead.
+
+**Then search for current NIH opportunities** in the researcher's area. Since fiscal year 2026, NIH posts new opportunities on Grants.gov and not in the NIH Guide. Run 2 or 3 searches with different keywords, such as the condition, the method, and the mechanism:
+
+```bash
+curl -s -X POST "https://api.grants.gov/v1/api/search2" \
+  -H "Content-Type: application/json" \
+  -d '{"keyword": "KEYWORDS", "agencies": "HHS-NIH11", "oppStatuses": "forecasted|posted", "rows": 25}'
+```
+
+Results are loosely ranked, so read the titles and keep only relevant ones. For each one you might recommend, get the purpose, eligibility, award ceiling and due dates:
+
+```bash
+curl -s -X POST "https://api.grants.gov/v1/api/fetchOpportunity" \
+  -H "Content-Type: application/json" \
+  -d '{"opportunityId": 362576}'
+```
+
+**NOSIs.** Numbers that start with `NOT-` are Notices of Special Interest. Grants.gov may not list them, so fetch each one from the NIH Guide, one at a time:
 
 ```
 GET https://grants.nih.gov/grants/guide/notice-files/{NOSI_NUMBER}.html
 ```
 
-Open each NOSI from the official NIH Guide page one at a time using ChatGPT's public web lookup or command-execution tool. Parse the response for:
+Parse the response for:
 - Notice title (in `<h1>` or `<title>` tag)
 - Institute (paragraph text near top)
 - Purpose/scope (first substantive paragraph)
 - Expiration or deadline if present
 
-If a NOSI fetch fails, log it as `[NOSI {number} — fetch failed, not included]` and move on. If no NOSIs are found in project results, note this honestly — don't fabricate.
+Call a NOSI active only if its page shows it hasn't expired. If a NOSI fetch fails, log it as `[NOSI {number} — fetch failed, not included]` and move on. If no NOSIs are found in project results, note this honestly — don't fabricate.
 
 #### Step 5: Grant mechanism matching (career stage + project scope)
 
-From the funded project results, extract unique `opportunity_number` values that are FOAs (start with `PA-`, `PAR-`, `PAS-`, or `RFA-`).
+Work from the current opportunities you confirmed on Grants.gov in Step 4.
 
 Mechanism selection isn't just about career stage — it's about whether the *project scope* fits the mechanism. Use both career stage and project characteristics to recommend mechanisms.
 
 **Mechanism reference (career stage + budget + scope):**
 
-Treat these as planning ranges. Verify the budget, duration, eligibility, and required preliminary data for every recommended opportunity against its current official NIH announcement before presenting it as active guidance.
+Treat these as planning ranges. Verify the budget, duration, eligibility, and required preliminary data for every recommended opportunity against its current announcement on Grants.gov before presenting it as active guidance.
 
 | Mechanism | Typical budget | Duration | Best for | Prelim data needed? |
 |-----------|---------------|----------|----------|-------------------|
@@ -344,9 +425,9 @@ Treat these as planning ranges. Verify the budget, duration, eligibility, and re
 - Then filter by project scope: Does the researcher's idea fit in a 2-year $275K R21, or does it need a 5-year R01? If they described a large multi-site study, an R21 won't cover it. If they described a pilot, an R01 is overkill.
 - Consider preliminary data from intake: "starting from scratch" → R21, R03, or R61. "Have pilot data" → R01 may be realistic. "Resubmission" → match the original mechanism unless the score suggests a mismatch.
 
-For the top 3 FOAs, construct the link:
-- PA/PAR/PAS types: `https://grants.nih.gov/grants/guide/pa-files/{FOA}.html`
-- RFA types: `https://grants.nih.gov/grants/guide/rfa-files/{FOA}.html`
+For the top 3 FOAs, use only opportunities that Grants.gov returned as `posted` or `forecasted` in this session. Link each one with the `id` from the response: `https://www.grants.gov/search-results-detail/{id}`
+
+If you can't reach Grants.gov, name the mechanism without an opportunity number, say that current openings weren't checked, and point the researcher to https://www.grants.gov.
 
 ---
 
@@ -370,7 +451,7 @@ Create all 9 numbered Heading 1 sections exactly and in this order:
 
 Missing or sparse data never authorizes removing a required section. Retain the section, explain the limitation, and place `Not returned`, `Insufficient data`, or `No verified match found` in the appropriate table. Do not renumber later sections. If study-section data is unavailable, Section 6 must still appear and must explain that no empirical panel ranking can be made from the returned records.
 
-Do not generate the report unless all 5 required Consensus searches have returned responses and are present in the running audit log. Do not deliver the report unless it passes the pre-delivery completeness check later in this phase.
+Do not generate the report unless the Thread is `idle` and, with any gap-filling searches, covers all five facets, or all 5 required Consensus searches have returned responses. Either way, they must be present in the running audit log. Do not deliver the report unless it passes the pre-delivery completeness check later in this phase.
 
 Use ChatGPT's built-in **documents workflow** to create the `.docx`. Invoke and follow the available document-creation skill or workflow, including its render-and-verify process. Do not hard-code an internal skill path, install a document library, or require custom JavaScript unless the built-in documents workflow explicitly calls for it. The output must remain an editable Word document so the researcher can copy sections into grant applications and add notes.
 
@@ -395,7 +476,7 @@ Use ChatGPT's built-in **documents workflow** to create the `.docx`. Invoke and 
 **Section 4 — Grant Opportunities**
 - Heading: "Recommended Funding Opportunities"
 - If NOSIs found: bold callout at top — "Active Notice of Special Interest: [title] ([number]) — [1-sentence summary]"
-- Top 3 grants table using the exact funding-opportunities schema below; hyperlink every FOA number to its verified official NIH page.
+- Top 3 grants table using the exact funding-opportunities schema below; hyperlink every FOA number to its Grants.gov page.
 - For each recommended grant, include a short paragraph: why this mechanism fits the *project scope* (not just career stage), what the budget allows, and whether the researcher's preliminary data situation is a good match. E.g., "An R21 ($275K over 2 years) would let you establish [specific aim] as proof-of-concept before pursuing a full R01. Your pilot data on [X] is sufficient for this mechanism."
 
 **Section 5 — Funded Overlap**
@@ -434,12 +515,13 @@ Use ChatGPT's built-in **documents workflow** to create the `.docx`. Invoke and 
 - Heading 1: "9. Data Sources & Methodology (Audit Log)"
 - This section provides full transparency on what tools were called, what was returned, and what made it into the report. It helps the researcher and their mentor assess the completeness of the analysis.
 - Use these Heading 2 subsections in this order: "Consensus searches (Phase 2A)", "RePORTER searches (Phase 2B)", "NOSI detection", "Tool constraints", and "Failed / retried steps".
-- **Consensus searches table**: use the exact Consensus-audit schema below.
-- **Consensus plan-tier note**: If any search response indicates a cap (e.g., "Found 20 papers, showing top 10"), call this out explicitly: "Consensus plan limit detected: [M] of [N] papers returned per query. Only the [M] shown papers are citable. A higher-tier plan would surface more results." If all found papers were shown, note that too — it confirms full coverage.
+- **Consensus searches table**: use the exact Consensus-audit schema below. If you used a Thread, give it the first row: "Thread" as Search #, "All five" as Facet, its link and effort as Query Used, `stats.retrieved` as Papers Found, and `stats.included` as Papers Shown. Add a row for each gap-filling search.
+- **Grants.gov searches**: list each keyword or opportunity number checked and its status, under "NOSI detection".
+- **Consensus plan-tier note**: If a search response shows that the plan limited the results (e.g., "Found 20 papers, showing top 10"), call this out explicitly: "Consensus plan limit detected: [M] of [N] papers returned per query. Only the [M] shown papers are citable. A higher-tier plan would surface more results." If all found papers were shown, note that too — it confirms full coverage.
 - **RePORTER searches table**: use the exact RePORTER-audit schema below and include every refinement query.
 - **NOSI fetches table** (if applicable): NOSI Number | Fetch Status | Included in Report (Yes/No)
 - **Summary stats**: Total unique papers shown (post-dedup), total cited, total RePORTER projects found, total cited. Distinguish "found by Consensus" from "shown to us" from "cited in this report."
-- **Tool constraints note**: "Consensus returned up to [M] results per query (plan limit: [tier if detectable]). RePORTER queries were limited to 20 results each. These caps mean this analysis covers the most relevant results, not an exhaustive literature search. If results seem sparse for a facet, it may reflect plan limits rather than a genuine gap in the literature."
+- **Tool constraints note**: "[Thread: Consensus retrieved [R] papers and included [I].] [Searches: Consensus returned up to [M] results per query.] RePORTER queries were limited to 20 results each. These caps mean this analysis covers the most relevant results, not an exhaustive literature search. If results seem sparse for a facet, it may reflect plan limits rather than a genuine gap in the literature."
 - **Failed steps** (if any): List any searches or fetches that failed and were not recoverable, so the researcher knows where coverage is incomplete
 
 #### Required table schemas
@@ -462,7 +544,7 @@ If a required dataset is unavailable, keep the table and insert a single explana
 Use the built-in documents workflow to render every citation and grant reference as a clickable hyperlink:
 
 - Paper citations link to the full Consensus URL returned during this session.
-- FOA and NOSI references link to their official NIH Guide pages.
+- FOA references link to `https://www.grants.gov/search-results-detail/{id}`, using the `id` Grants.gov returned. NOSI references link to their official NIH Guide pages.
 - Funded projects link to `https://reporter.nih.gov/project-details/{project_num}`.
 
 Never display a constructed link as verified unless the corresponding identifier was returned by a current tool call and the target format is valid.
@@ -520,7 +602,7 @@ Close with a brief summary:
 > - **Next step:** Contact the program officer at [institute] before submitting
 > - [If NOSI found]: ⚠️ Active NOSI: [number] — deadline [date if found]
 >
-> Clickable links throughout — citations go to Consensus, FOAs go to NIH Guide, and funded projects go to NIH Reporter.
+> Clickable links throughout — citations go to Consensus, funding opportunities go to Grants.gov, and funded projects go to NIH Reporter.
 >
 > This is a starting point, not a final product. As you refine your specific aims, come back and run this again — the positioning narrative will sharpen as your idea gets more specific."
 
@@ -530,10 +612,11 @@ Close with a brief summary:
 
 - **NIH RePORTER API requires POST** — use ChatGPT Work's available command-execution tool with `curl`, or another available JSON POST-capable tool: `https://api.reporter.nih.gov/v2/projects/search` — no authentication required.
 - **DOCX generation uses ChatGPT's built-in documents workflow** — render and inspect every page before delivery.
-- **Consensus rate limit**: 1 query per second. Run searches sequentially with a `sleep 1` or equivalent pause between calls. Never run Consensus searches in parallel.
-- **Consensus plan-tier detection**: After each search, parse the response for language like "Found X papers, showing top Y." The *shown* count is what you can actually cite. Typical caps: unauthenticated ~3, free ~10, premium ~20. If you see a cap, tell the researcher — sparse results on a facet might be a plan limit, not a literature gap. Log the detected tier in the audit log.
+- **Consensus rate limit**: 1 `search` query per second. Run searches sequentially with a `sleep 1` or equivalent pause between calls. Never run Consensus searches in parallel.
+- **Consensus limits**: 3 papers per search without an account, 10 on Free, up to 300 or more on paid plans, and 20 by default. The *shown* count is what you can actually cite. If a plan limit cut the results, tell the researcher — sparse results on a facet might be a plan limit, not a literature gap.
 - NOSI files are available from the official NIH Guide at `https://grants.nih.gov/grants/guide/notice-files/{number}.html`; retrieve them using ChatGPT's public web lookup or command-execution tool.
 - If RePORTER returns fewer than 5 results, the broad OR search should compensate — combine and deduplicate both. Surface the low count to the researcher.
+- **Grants.gov API** (`https://api.grants.gov/v1/api/search2`) requires POST and no key. Use it to confirm that an opportunity is open before recommending it.
 - If no NOSIs surface from project results, omit only the NOSI callout or NOSI-specific table; retain the required grant-opportunities and audit sections and state that no verified NOSI was found
 - Career stage filtering is a signal, not a hard filter — mention if a grant is a stretch for their stage
 - The transparency about *which institute* and *why* is the most actionable part of the report — don't rush past it

@@ -66,7 +66,7 @@ Suggest 4 to 6 likely specifics from their answer for them to confirm or correct
 - **Topic:** a short name
 - **Search for:** one search phrase of 8 to 15 words, using the field's own vocabulary
 - **What matters to me:** one paragraph in the researcher's voice, saying what's relevant (with named drugs, targets and findings) *and* what isn't
-- **Filters:** only what they asked for. Map them as: human studies only → `human: true`; RCTs → `study_types: ["rct"]`; meta-analyses → `study_types: ["meta-analysis"]`; top-quartile journals → `sjr_max: 1`; clinical focus → `medical_mode: true`. Never invent filters.
+- **Filters:** only what they asked for. Map them as: human studies only → `human: true`; RCTs → `study_types: ["rct"]`; meta-analyses → `study_types: ["meta-analysis"]`; top-quartile journals → `sjr_max: 1`; clinical focus → `medical_mode: true` for `search`; for a Thread, which has no such filter, say it in the brief. Never invent filters.
 - **Email to** and **Schedule**
 - **Labels:** 5 or 6 one-word or two-word labels for papers in this field *(e.g. safety | head-to-head | new trial result | competitor asset | mechanism | review)*
 
@@ -78,7 +78,7 @@ Show the profile and ask: *"Does this capture what you want? Edit anything, or s
 
 **Dates.** Today's date sets the window: the 1st of the month three months ago, up to today. *(Today 2026-11-03 → from 2026-08-01.)* Set `year_min` and `month_min` to that start month. Don't set `month_max`.
 
-Start a Consensus research thread with `create_thread`, **mode "deep"**, using the topic's **Search for**, **What matters to me** and **Filters**. Ask the research agent for a report on what has actually changed in this field in the past three months, with these sections:
+Start a Consensus research thread with `create_thread`, **`effort: "high"`**, using the topic's **Search for**, **What matters to me** and **Filters**. Ask the research agent for a report on what has actually changed in this field in the past three months, with these sections:
 1. **"The big picture":** 3 to 4 sentences on where the field stands now and what has shifted.
 2. **"What's changed":** 3 to 6 short themed sections. For each, say what's new, the evidence behind it and what it means for the researcher's work, citing the papers.
 3. **"Must-read papers":** the 3 papers they should absolutely read, and why.
@@ -86,9 +86,11 @@ Start a Consensus research thread with `create_thread`, **mode "deep"**, using t
 5. **"Open questions":** 2 to 3 unresolved questions worth watching.
 6. **"Searches":** the search queries it ran.
 
-Tell it to use only papers Consensus returns and keep every citation. Then check with `get_thread` every 30 seconds until it finishes. A deep thread usually takes 2 to 5 minutes; tell the researcher it's running and share the Consensus link if there is one.
+Tell it to use only papers Consensus returns and keep every citation. Pass the dates and filters in `filters`. Then check with `get_thread`, waiting `poll_after_seconds` between calls, until `status` is `idle`. If it's still running after `max_wait_seconds`, tell the researcher and offer to keep checking or use the search steps below. A `high` thread usually takes 2 to 4 minutes, and occasionally about 10; tell the researcher it's running and share the Consensus link if there is one.
 
-**No `create_thread` tool?** Deep research threads are enabled per Consensus account. Use the Consensus `search` tool instead: run 3 searches (the Search for phrase plus two narrower phrasings with drug or target names) over the same window, `page_size` 30. Keep only papers that clearly match What matters to me, and write the same six sections yourself. The 3 phrasings are the Searches list.
+**`high` effort refused?** It needs a paid Consensus plan. Use `effort: "standard"` and tell the researcher.
+
+**No `create_thread` tool?** The thread tools appear only when the researcher is signed in to Consensus, so ask them to sign in. If that doesn't work, or the thread fails twice, use the Consensus `search` tool instead: run 3 searches (the Search for phrase plus two narrower phrasings with drug or target names) over the same window, `page_size` 30. Keep only papers that clearly match What matters to me, and write the same six sections yourself. The 3 phrasings are the Searches list.
 
 **Deliver:**
 - Save the full report as `research-monitor/reports/<today>-<slug>-brief.md`.
@@ -101,7 +103,7 @@ Tell it to use only papers Consensus returns and keep every citation. Then check
 
 1. In `memory.json`, create the topic entry with `"started"` and `"last_run"` both set to today.
 2. Add every paper from "Top papers" and "Must-read papers" as `"sent"`, with its Consensus `paper_id`, title and today's date.
-3. **Record what already existed,** so older papers never come back as news. Run 3 Consensus searches over the same window as the brief (same filters, `page_size` 50): the Search for phrase plus the first two queries from the brief's Searches list. Add every result as `"known"`, with title and paper_id only and no summaries. Skip papers already in the file.
+3. **Record what already existed,** so older papers never come back as news. Run 3 Consensus searches over the same window as the brief (same filters, `page_size` 50; a Free plan returns 10): the Search for phrase plus the first two queries from the brief's Searches list. Add every result as `"known"`, with title and paper_id only and no summaries. Skip papers already in the file.
 4. Tell the researcher how many papers are "sent" and how many are "known", and why: *"'Known' papers existed before you started, so they'll never appear in a weekly update as new."*
 
 ---
@@ -120,12 +122,12 @@ Tell it to use only papers Consensus returns and keep every citation. Then check
 Do this for **every** profile in `research-monitor/topics/`. Never ask questions.
 
 1. **Dates.** Read the topic's `last_run` from `memory.json` (use `started` if it's missing). The search window runs from the 1st of last month to today, so set `year_min` and `month_min` to last month. *(Today 2026-11-09 → from 2026-10-01.)* If `last_run` is earlier than that (missed weeks), start from `last_run`'s month instead. The month window is wider than a week because papers reach Consensus a few weeks after publication; the memory stops repeats.
-2. **Search.** Start a Consensus research thread, **mode "pro"**, with the profile's Search for, What matters to me and Filters. Tell the research agent:
+2. **Search.** Start a Consensus research thread, **`effort: "standard"`**, with the profile's Search for, What matters to me and Filters. Tell the research agent:
    - *"The researcher has already seen everything published before {last_run}. News means papers published on or after {last_run}."*
-   - The titles marked `"sent"` for this topic (the most recent 100), with the instruction not to repeat them.
+   - The titles marked `"sent"` for this topic (most recent first, as many as keep the whole message under 9,000 characters), with the instruction not to repeat them.
    - Ask for at most 5 genuinely new papers, each with a label from the profile, the publication date and one sentence on what's new and why it matters to the researcher. Ask it to include every new paper that clearly matters (missing one is worse than an extra line), and to say "No new papers" only if it truly finds none.
 
-   Check with `get_thread` every 30 seconds until it finishes. Without `create_thread`, use the same 3-search fallback as the brief, over this window.
+   Pass the dates and filters in `filters`. Check with `get_thread`, waiting `poll_after_seconds` between calls, until `status` is `idle`. Without `create_thread`, or if the thread fails twice or is still running after `max_wait_seconds`, use the same 3-search fallback as the brief, over this window.
 3. **Filter.** Remove any paper already in `memory.json` for this topic, matching by paper_id or title key, whether it's "sent" or "known".
 4. **Email only if something is new.** Send one email covering all topics that have new papers, with the subject **"<n> new papers: <topic>"** (with several topics: **"<n> new papers: <topic 1>, <topic 2>"**). For each paper: title linked, journal, date, label and why it matters, plus the Consensus link for each topic. If nothing is new, send no email.
 5. **Update the memory, only after the email is sent** (or when nothing was new):

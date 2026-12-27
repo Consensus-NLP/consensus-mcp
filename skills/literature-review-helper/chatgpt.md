@@ -18,12 +18,12 @@ The goal is to create a **launching pad** — not a finished literature review, 
 
 ---
 
-## Required Dependencys: Consensus
+## Required Dependency: Consensus
 
 The **Consensus plugin is required** for this workflow. Before the first search:
 
 1. Inspect the tools available in the current conversation for the Consensus search tool.
-2. If Consensus is installed and available, use it for every academic search in this workflow.
+2. If Consensus is installed and available, use it for every academic search in this workflow. Also check for `create_thread` and `get_thread`, which Phase 3 uses when they're available.
 3. If Consensus is unavailable, use ChatGPT's plugin-install request control to prompt the user to install the Consensus plugin and add it to the conversation when that control can resolve Consensus. Otherwise, tell the user that Consensus is required, ask them to install and authorize it and add it to the conversation, and pause the workflow.
 4. After installation or authorization, confirm that the Consensus search tool is available before continuing. If the user says it has been installed, inform them that they can add it to the conversation by clicking the '+' button on the message bar or by tagging @Consensus
 
@@ -38,20 +38,22 @@ Everything in this guide — both in chat messages and in the final document —
 **Source discipline:**
 - Only cite papers that Consensus returned in this session. Never supplement with papers from training knowledge without clearly labeling them `[Not from Consensus — model knowledge]` and excluding them from all counts.
 - If a search returns fewer results than expected (e.g., 2 papers instead of 10), say so explicitly — something like: "This search returned only 2 results, which suggests either niche terminology or a genuine gap in the literature." Do not silently fill the shortfall with training knowledge.
-- Apply the same sourcing standard in chat messages as in the final document. If you reference a paper in conversation, it must have come from a Consensus search in this session.
+- Apply the same sourcing standard in chat messages as in the final document. If you reference a paper in conversation, it must have come from a Consensus search or Thread in this session.
 
 **Counting discipline:**
-- Track three separate numbers throughout the workflow: **searches executed**, **unique papers received** (deduplicated across all searches), and **papers cited** in the final document. These are reported in the Audit Log (Section 8 of the document).
+- Track three separate numbers throughout the workflow: **searches executed** (plus any Thread), **unique papers received** (deduplicated across all searches and the Thread's `citations`), and **papers cited** in the final document. These are reported in the Audit Log (Section 8 of the document).
 - Every cited paper must have a retrievable Consensus URL from this session. No URL = not citable.
 
 **Tool constraints to be aware of:**
-- Consensus returns a limited number of results per search, but the exact cap depends on the user's plan tier. **After the first search, check how many papers were returned.** If the result says "showing top 10" or includes a message about upgrading to Pro, the user is on the free tier (10 results/search). If you receive up to 20 results, they're on Pro. Record whichever cap you observe and use it for the rest of the session — this is the ceiling per query. Report this to the user at the checkpoint so they can calibrate expectations (e.g., "Your Consensus account returns 10 papers per search, so across 10 searches we can surface up to ~100 unique papers. Upgrading to Pro would double that to ~200.").
-- The multi-search strategy in Phase 3 mitigates the per-query cap, but total coverage is still bounded. The Audit Log should note the detected tier and its impact on coverage.
+- **Papers per search depend on the user's plan:** 3 without an account, 10 on Free, and up to 300 or more on paid plans. A search returns 20 unless you set `page_size`, so 20 results is the default page, not a plan limit. **After the first search, check how many papers were returned** and whether the response mentions a limit. Tell the user at the checkpoint if a limit affects coverage.
+- **A Thread has no per-search cap to track,** but it reports how many papers it retrieved, found eligible and included (`stats`). Put these in the Audit Log.
 - The Consensus search tool has a **rate limit of 1 query per second**. You must wait at least 1 second between consecutive search calls. Firing searches faster will cause failures. Run all searches sequentially — one at a time, confirming the result arrived before sending the next.
 
 ---
 
 ## Error Handling
+
+These rules cover `search`. For Threads, follow the Thread Rules in Phase 3.
 
 Search tools can fail — network issues, rate limits, malformed queries. When that happens:
 
@@ -131,13 +133,13 @@ Use the framework to identify **the key sub-areas to explore**. These will guide
 
 Include a 5th row for any cross-cutting theme identified from the initial search (e.g., moderators, mechanisms, or a relevant meta-analysis angle).
 
-**3. Search depth** — Ask the user how deep they want to go. This controls how many follow-up searches you'll run, which directly affects coverage vs. speed. Also mention the practical constraint: each search takes at least 1 second due to rate limiting, and Consensus returns up to ~20 results per search, so total coverage is bounded.
+**3. Search depth** — Ask the user how deep they want to go. This sets the effort of the Consensus Thread, which affects coverage, time and how much of their plan it uses. Mention that Standard review and Deep dive need a paid Consensus plan. If Threads aren't available, offer 5, 10 or 20 searches instead.
 
 Use ChatGPT Work's interactive user-input control (commonly exposed as `request_user_input`) to ask one **Search depth** question with these choices:
 
-- **Standard review — 10 searches (Recommended):** Solid coverage with targeted, review-specific, era-gated, and follow-up searches.
-- **Quick scan — 5 searches:** Fastest option for initial orientation.
-- **Deep dive — 20 searches:** Most thorough option and takes longer.
+- **Standard review (Recommended):** Solid coverage, usually 2 to 4 minutes. Needs a paid Consensus plan.
+- **Quick scan:** Fastest option for initial orientation, usually under a minute.
+- **Deep dive:** Most thorough option, up to about 20 minutes. Needs a paid Consensus plan.
 
 Do not emulate the control with code such as `sendPrompt`. If the interactive control is unavailable in the current surface, present the same three choices as a numbered list and wait for the user's answer.
 
@@ -153,7 +155,70 @@ Wait for the user's response before proceeding to Phase 3. If they request adjus
 
 ---
 
-### Phase 3: Execute Targeted Searches
+### Phase 3: Research the Sub-areas
+
+Hand the confirmed plan to the Consensus research agent as one Thread. The agent runs many searches, reads full text, follows citations and returns a cited answer with the quotes behind it. You then fill any gaps with `search`.
+
+**Use Step 3C instead** if `create_thread` and `get_thread` aren't available. They appear only when the user is signed in to Consensus.
+
+#### Step 3A: Start the Thread
+
+Call `create_thread` with:
+
+| Parameter | Value |
+|---|---|
+| `input_message` | The research brief below |
+| `effort` | Quick scan: `standard`. Standard review: `high`. Deep dive: `max`. |
+| `skill` | `literature-review`, only for `high` or `max`, and only if the tool lists a `skill` parameter |
+| `filters` | Leave out unless the user set a limit, such as human studies only. Filters apply to every search the agent runs, so a year filter would hide the field's history. |
+
+Write the brief from the confirmed plan, using the terminology you found in Phase 1:
+
+```
+Literature review on: <topic, population and scope>
+Framework: <PICO / SPIDER / Decomposition>, because <reason>.
+
+Cover each of these sub-areas under its own heading:
+1. <sub-area and the question to answer>
+2. ...
+
+For each sub-area, report what the evidence shows, where it is strong or weak,
+any contradictory or null findings, and the 3-5 most important papers.
+
+Also report:
+- The best recent systematic reviews and meta-analyses
+- The foundational papers, and the influential work that built on them
+- How the field changed over time: terminology, conclusions and study designs
+- The most active research groups, and which sub-areas they cover
+- Gaps in methods, in populations or contexts, and in theory
+
+End with a table of every cited paper: title, all authors, year, journal,
+citation count, study design, and the sub-areas it informs.
+```
+
+#### Thread Rules
+
+- **Start one Thread, not several.** Put the whole request in a single brief (up to 10,000 characters). A chain of Threads gives worse results and uses more of the user's plan.
+- **Share the link.** `create_thread` returns right away with `status: "running"`. Send the user its Consensus link and say roughly how long it will take.
+- **Poll at the pace it sets.** Call `get_thread` with the `thread_id` and `interaction_id`. Wait `poll_after_seconds` between calls and stop after `max_wait_seconds`. If it's still running then, tell the user and offer to check again later.
+- **Finish on `idle`.** Only an `idle` Thread has the full answer. Once it's idle, call `get_thread` once more with `include_trace: true` to get the steps for the Audit Log.
+- **If an effort level is refused** because it needs a paid plan, start the Thread again with `effort: "standard"`, leave out `skill`, and tell the user.
+- **If the Thread fails,** start it once more. If it fails again, or the account is out of usage, tell the user and offer the search-only workflow in Step 3C.
+
+#### Step 3B: Read the Result and Fill Gaps
+
+Take papers from the Thread's `citations`. Each has a title, year, journal, Consensus URL, `paper_id` and supporting quotes (`snippets`). Take authors and citation counts from the brief's table or the References in `document`. If either is missing, look the paper up with `search`, but only for papers you'll cite. If Consensus gives only the first author, write "First author et al." Never guess.
+
+Then check the result against the plan:
+- **Thin sub-areas.** If a sub-area has fewer than 3 relevant papers, run one or two `search` calls for it.
+- **Missing pieces.** If there's no recent review, no foundational paper or no early work, run one `search` for it, such as `study_types: ["systematic review", "meta-analysis"]` or `year_max: 2015`.
+- **Work built on a key paper.** If `get_citations` is available, use it on the top one or two foundational papers.
+
+Keep this to about 5 extra calls, not counting author and citation lookups. If a sub-area is still thin, say so in the guide.
+
+The Thread's `document` is source material, not the deliverable. Build the guide in Phase 4 from it, and include the Thread's Consensus link.
+
+#### Step 3C: Search-only Workflow (when Threads aren't available)
 
 The user's chosen search depth determines how you allocate searches. The key idea: don't just run more of the same — use extra budget for **deeper analysis** (review articles, era-gated searches, follow-ups on seminal papers).
 
@@ -206,10 +271,14 @@ For each sub-area question, use the specific terminology discovered in Phase 1. 
 | `exclude_preprints` | boolean | Set to `true` when the review should include peer-reviewed papers only. |
 | `duration_min` | integer | Minimum study duration in days for longitudinal or long-term evidence. |
 | `duration_max` | integer | Maximum study duration in days. |
+| `month_min`, `month_max` | integer | Publication month, 1 to 12. Use with `year_min` and `year_max`. |
+| `page_size` | integer | Results per search. Defaults to 20, capped by the user's plan. |
 
-Translate a user-specified publication window into `year_min` and/or `year_max`. Consensus supports publication-year precision, so do not imply that these filters enforce a month-or-day cutoff. Record every filter used in the Audit Log exactly as sent.
+Translate a user-specified publication window into `year_min` and `year_max`, adding `month_min` and `month_max` when the user gives months. Record every filter used in the Audit Log exactly as sent.
 
-#### Cross-Search Intelligence Gathering
+#### Step 3D: Cross-Search Intelligence Gathering (both routes)
+
+Do this whether you used a Thread or search only. With a Thread, count a paper or author as a repeat when it informs several sub-areas.
 
 As results come in, actively track three things across ALL searches — this is what transforms a pile of search results into actual field knowledge:
 
@@ -219,20 +288,20 @@ As results come in, actively track three things across ALL searches — this is 
 
 **3. Citation count signals.** For each paper, note its citation count and publication year. A useful rough heuristic: citations divided by years since publication. A 2023 paper with 150 citations is a much stronger signal than a 2008 paper with 150 citations. The papers with the highest citations-per-year are your candidates for foundational/seminal work.
 
-#### Running Tally
+#### Running Tally (both routes)
 
 Maintain a running tally as searches complete. After all searches are done, you should know:
 - Total searches attempted (including retries)
 - Total searches that returned results successfully
 - Total searches that failed (and which ones)
-- Total unique papers received across all searches (deduplicated by title)
+- Total unique papers received across all searches and the Thread's `citations` (deduplicated by title)
 - Any searches that returned unusually few results (potential coverage gaps)
 
 This tally feeds directly into the Audit Log (Section 8) in the final document.
 
-#### Tracking How the Field Evolved
+#### Tracking How the Field Evolved (both routes)
 
-When running era-gated searches (standard and deep dive budgets), pay attention to:
+From the Thread's account of the field, or from era-gated searches (standard and deep dive budgets), pay attention to:
 - **Terminology shifts**: Do older papers use different terms than newer ones? (e.g., "gut flora" → "gut microbiome"). This matters because a researcher searching only modern terms will miss older foundational work, and vice versa.
 - **Conclusion shifts**: Do older papers reach different conclusions than newer ones? That signals a paradigm shift or accumulating evidence that changed the consensus.
 - **Methodological evolution**: Have study designs gotten more sophisticated? (e.g., early observational studies → later RCTs → recent meta-analyses). This tells you how mature the evidence base is.
@@ -300,7 +369,7 @@ A concise chronological narrative (1-2 paragraphs + a timeline) showing how thin
 
 **Terminology evolution**: If the field's vocabulary has shifted over time, note it here. Something like: "Early literature (pre-2010) uses 'gut flora' and 'intestinal bacteria'; modern papers use 'gut microbiome' and 'gut-brain axis.' Researchers searching this topic should use both sets of terms to avoid missing foundational older work."
 
-If era-gated searches were not run (quick scan budget), construct what you can from publication years and citation counts of the papers already found. Even a rough timeline is better than none.
+If the results say little about the field's history (such as on a quick scan), construct what you can from publication years and citation counts of the papers already found. Even a rough timeline is better than none.
 
 ---
 
@@ -317,7 +386,7 @@ A list of 3-5 papers the researcher should read for this sub-area. Each entry:
 - Citation count and year (to help the reader gauge influence and recency)
 - One sentence: why this paper matters for this sub-area (e.g., largest RCT, most-cited review, key dissenting view)
 
-Flag any paper that appeared across multiple sub-area searches — these cross-cutting papers are especially important.
+Flag any paper that appeared across multiple sub-areas — these cross-cutting papers are especially important.
 
 **4c. Key Search Terms**
 A list of 6-10 keywords and phrases a researcher would use to search this sub-area. Include:
@@ -341,7 +410,7 @@ Strings should be scoped to the specific sub-area — not just the broad topic.
 
 ### Section 5: Key Research Groups
 
-List the 3-5 most frequently appearing authors/research groups across all searches. For each:
+List the 3-5 most frequently appearing authors/research groups across all results. For each:
 - Name and institutional affiliation (if apparent from the papers)
 - Which sub-areas their work spans
 - A representative paper (with Consensus link)
@@ -394,7 +463,9 @@ Rules:
 
 This section lets the researcher (and anyone reviewing the guide) understand exactly how it was produced and what its limitations are. Transparency about the search process is just as important as the findings — it lets the reader calibrate how much weight to give the coverage.
 
-**Search summary table:**
+**Thread** (if used): the Consensus link, effort, papers retrieved, eligible and included, and the steps from `agent_trace`.
+
+**Search summary table** (every `search` call):
 
 | # | Search Query | Filters Used | Papers Returned | Status |
 |---|---|---|---|---|
@@ -411,9 +482,9 @@ This section lets the researcher (and anyone reviewing the guide) understand exa
 - Papers cited in this document: [N]
 
 **Coverage notes:**
-- Detected Consensus tier: [Free (10 results/search) or Pro (20 results/search)]. This was determined from the first search response.
-- At [N] successful searches × [10 or 20] max results per search, the theoretical ceiling on papers surfaced is [N×cap]. Actual unique papers received: [N] (due to deduplication and some searches returning fewer than the cap).
-- Any sub-areas with thin results (fewer than 5 papers returned) should be flagged here with a note like: "Sub-area X returned only 3 papers — coverage may be incomplete. Consider additional manual searching on PubMed or Google Scholar."
+- Research route: [Thread at `standard` / `high` / `max` effort, or search only], and why if it wasn't the one the user chose.
+- Any limit on papers per search that a response reported. Don't infer the user's plan from a count of 20, which is the default page size.
+- Any sub-areas with thin results (fewer than 3 relevant papers from a Thread, or fewer than 5 returned with search only) should be flagged here with a note like: "Sub-area X returned only 3 papers — coverage may be incomplete. Consider additional manual searching on PubMed or Google Scholar."
 - If any content in the document draws on model knowledge rather than Consensus results, it is labeled `[Not from Consensus — model knowledge]` wherever it appears.
 
 ---

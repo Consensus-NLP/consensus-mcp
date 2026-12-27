@@ -25,20 +25,29 @@ Before searching, ask me three quick questions:
 Then run the analysis in this order:
 
 ═══════════════════════════════════════════════
-PHASE 1 — POSITIONING ANALYSIS (5 Consensus searches)
+PHASE 1 — POSITIONING ANALYSIS (Consensus)
 ═══════════════════════════════════════════════
 
-The goal is NOT "is this novel?" — it's to produce draft Significance/Innovation language for the grant. Run 5 Consensus searches sequentially (1 query/sec rate limit), all with year_min: (current year - 6):
+The goal is NOT "is this novel?" — it's to produce draft Significance/Innovation language for the grant. Cover the five facets below, using papers from (current year - 6) onward.
+
+If create_thread and get_thread are available, start ONE Consensus Thread that asks about all five facets under separate headings. Don't start one per facet.
+- effort: "high" (needs a paid plan, usually takes 2-4 minutes). If refused, use "standard" and tell me.
+- filters: {"year_min": current year - 6}
+- Ask for at least 3 papers per facet, the authors' exact words on gaps (from full text where possible), and a closing table of every cited paper with all authors, year, journal and citation count.
+- Send me the Consensus link, then poll get_thread. Wait poll_after_seconds between calls, up to max_wait_seconds, until the status is idle. If it fails, start it once more, then use the searches below. If it's still running at the limit, tell me and offer to check again.
+- Fill thin facets, or missing authors and citation counts, with a search or two.
+
+If the Thread tools aren't available, run one Consensus search per facet, sequentially (1 query/sec rate limit), with that year_min:
 
 1. **What's established** — query the core concept. "What does the field agree on?"
 2. **The stakes** — disease/condition prevalence, burden, outcomes, disparities in the target population.
 3. **Current approaches & their limits** — clinical management, interventions, guidelines today.
 4. **Method in adjacent contexts** — has this approach been applied elsewhere? Validation or whitespace.
-5. **The gap (most important)** — explicitly search for "research gaps limitations unmet needs future directions" in the field. These quotes become the backbone.
+5. **The gap (most important)** — explicitly look for "research gaps limitations unmet needs future directions" in the field. These quotes become the backbone.
 
-After all 5 complete:
-- Deduplicate papers by title/DOI across searches. Papers hitting multiple facets are high-signal.
-- **Extract 3-5 gap quotes** from abstracts — language like "future research should," "remains unclear," "no studies have," "limited evidence," "critical gap." These are the centerpiece.
+Once the Thread is idle, or all 5 searches complete:
+- Deduplicate papers by title/DOI across facets. Papers hitting multiple facets are high-signal.
+- **Extract 3-5 gap quotes**, word for word, from the Thread's citation quotes (`snippets`) or from abstracts — language like "future research should," "remains unclear," "no studies have," "limited evidence," "critical gap." These are the centerpiece.
 - Write a 2-3 paragraph **positioning narrative** the researcher can adapt directly:
   - ¶1: "The field has established [X, Y, Z]. The burden is significant because [stakes]."
   - ¶2: "Current approaches include [findings], but fall short because [gap quote 1] and [gap quote 2]."
@@ -50,11 +59,11 @@ PHASE 2 — INSTITUTE & GRANT MAPPING (NIH RePORTER)
 
 The NIH RePORTER API requires POST requests. Use bash_tool with curl, not web_fetch. Endpoint: `https://api.reporter.nih.gov/v2/projects/search` (no auth needed).
 
-Run two searches — narrow (AND) and broad (OR) — across the last 4 fiscal years. Computed dynamically:
+Run two searches — narrow (AND) and broad (OR) — across the last 4 fiscal years. NIH fiscal years start in October. Computed dynamically:
 
 ```bash
-CURRENT_YEAR=$(date +%Y)
-FY_RANGE="[$((CURRENT_YEAR-3)), $((CURRENT_YEAR-2)), $((CURRENT_YEAR-1)), $CURRENT_YEAR]"
+FY=$(date +%Y); [ "$(date +%-m)" -ge 10 ] && FY=$((FY+1))
+FY_RANGE="[$((FY-3)), $((FY-2)), $((FY-1)), $FY]"
 
 curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
   -H "Content-Type: application/json" \
@@ -62,7 +71,7 @@ curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
     "criteria": {
       "advanced_text_search": {
         "operator": "and",
-        "search_field": "projecttitle,terms,abstract",
+        "search_field": "projecttitle,terms,abstracttext",
         "search_text": "3-4 NARROW KEYWORDS"
       },
       "fiscal_years": '"$FY_RANGE"',
@@ -70,24 +79,34 @@ curl -s -X POST "https://api.reporter.nih.gov/v2/projects/search" \
     },
     "limit": 20,
     "offset": 0,
-    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","StudySection"]
+    "include_fields": ["ProjectTitle","AbstractText","ActivityCode","AwardAmount","FiscalYear","PrincipalInvestigators","Organization","OpportunityNumber","AgencyIcAdmin","ProjectNum","FullStudySection","ProjectDetailUrl"]
   }'
 ```
 
-Then run a broad version with `"operator": "or"` and 5-6 related terms. Combine + dedupe by project_num.
+Then run a broad version (repeat the two FY lines) with `"operator": "or"` and 5-6 related terms. Combine + dedupe by project_num.
 
 From combined results, extract four things:
 
 **A. Institute targets** — tally `agency_ic_admin.abbreviation`. Top 2-3 = primary/secondary institutes.
   → "NIAMS is funding 8 projects in this space, NIA is funding 5 → primary target: NIAMS, secondary: NIA"
 
-**B. Study sections** — tally `study_section`. Top 2-3 panels with project counts. These are the review panels evaluating this work — most applicants don't think about this strategically.
+**B. Study sections** — tally `full_study_section.srg_code` (the panel's name is in `full_study_section.name`). Top 2-3 panels with project counts. These are the review panels evaluating this work — most applicants don't think about this strategically.
 
-**C. NOSIs** — extract `opportunity_number` values starting with `NOT-`. Fetch each at `https://grants.nih.gov/grants/guide/notice-files/{NOSI_NUMBER}.html` (one at a time). Pull title, institute, purpose, deadline.
+**C. NOSIs** — extract `opportunity_number` values starting with `NOT-`. Fetch each at `https://grants.nih.gov/grants/guide/notice-files/{NOSI_NUMBER}.html` (one at a time). Pull title, institute, purpose, deadline. Call one active only if its page shows it hasn't expired.
 
-**D. FOAs** — extract `opportunity_number` values starting with `PA-`, `PAR-`, `PAS-`, `RFA-`. Construct links:
-  - PA/PAR/PAS: `https://grants.nih.gov/grants/guide/pa-files/{FOA}.html`
-  - RFA: `https://grants.nih.gov/grants/guide/rfa-files/{FOA}.html`
+**D. Open opportunities** — RePORTER shows what projects were funded under, and many of those have closed. Since fiscal year 2026, NIH posts new opportunities on Grants.gov, not in the NIH Guide. Use its public API (POST, no key):
+
+```bash
+# Is this one still open?
+curl -s -X POST "https://api.grants.gov/v1/api/search2" -H "Content-Type: application/json" \
+  -d '{"oppNum": "PA-25-303", "oppStatuses": "forecasted|posted|closed|archived"}'
+
+# What's open now? Run 2-3 with different keywords.
+curl -s -X POST "https://api.grants.gov/v1/api/search2" -H "Content-Type: application/json" \
+  -d '{"keyword": "KEYWORDS", "agencies": "HHS-NIH11", "oppStatuses": "forecasted|posted", "rows": 25}'
+```
+
+Recommend only `posted` or `forecasted` opportunities from `data.oppHits[]`, and only relevant ones. Link each with its id: `https://www.grants.gov/search-results-detail/{id}`. Get details by POSTing `{"opportunityId": ID}` to `https://api.grants.gov/v1/api/fetchOpportunity`. If you can't reach Grants.gov, name the mechanism only and say openings weren't checked.
 
 ═══════════════════════════════════════════════
 PHASE 3 — MECHANISM MATCHING
@@ -154,9 +173,9 @@ OUTPUT (in chat — no .docx)
 ═══════════════════════════════════════════════
 RULES
 ═══════════════════════════════════════════════
-- Only cite papers Consensus actually returned in this session, and only fund/FOA data RePORTER returned. If you include reference info (budget ranges, dates), label "[reference, not from tool call]."
+- Only cite papers Consensus actually returned in this session, and only funding data that RePORTER, Grants.gov or an NIH page returned. If you include reference info (budget ranges, dates), label "[reference, not from tool call]."
 - If a search returns sparse results, say so — don't pad with model knowledge.
-- Consensus: typical caps are ~3 (unauthenticated), ~10 (free), ~20 (premium). If response says "showing top N of M," report it — sparse results may be a plan limit, not a literature gap.
+- Consensus returns 3 papers per search without an account, 10 on Free, and up to 300 or more on paid plans (20 by default). If a plan limit cut the results, report it — sparse results may be a plan limit, not a literature gap.
 - Use full URLs, never truncated.
 - If no NOSIs surface, skip that callout — don't fabricate.
 - Career stage filtering is a signal, not a hard filter — flag if a grant is a stretch.
